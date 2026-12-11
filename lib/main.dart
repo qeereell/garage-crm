@@ -20,7 +20,7 @@ Future<void> main() async {
     } catch (_) {
       // Start with the default appearance if the settings are unavailable.
     }
-    runApp(DesktopApp(preferences: preferences));
+    runApp(DesktopApp(preferences: preferences, offerTraining: true));
     return;
   }
 

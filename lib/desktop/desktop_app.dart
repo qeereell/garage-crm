@@ -12,10 +12,17 @@ import 'desktop_directory.dart';
 import 'desktop_history.dart';
 import 'desktop_order.dart';
 import 'desktop_settings.dart';
+import 'desktop_training.dart';
 
 class DesktopApp extends StatefulWidget {
-  const DesktopApp({super.key, this.database, this.preferences});
+  const DesktopApp({
+    super.key,
+    this.database,
+    this.preferences,
+    this.offerTraining = false,
+  });
 
+  final bool offerTraining;
   final DatabaseHelper? database;
   final SharedPreferences? preferences;
 
@@ -27,6 +34,9 @@ class _DesktopAppState extends State<DesktopApp> {
   static const _appearanceKey = 'desktop_appearance';
   late ThemeMode _mode;
   late DesktopPalette _palette;
+  late bool _training =
+      widget.offerTraining &&
+      widget.preferences?.getBool('desktop_training_seen') != true;
   bool _saving = false;
   String? _saveError;
 
@@ -85,14 +95,28 @@ class _DesktopAppState extends State<DesktopApp> {
       darkTheme: _palette.theme(Brightness.dark),
       themeMode: _mode,
       themeAnimationDuration: Duration.zero,
-      home: DesktopShell(
-        database: widget.database ?? DatabaseHelper.instance,
-        mode: _mode,
-        palette: _palette,
-        appearanceBusy: _saving,
-        appearanceError: _saveError,
-        onAppearanceChanged: _changeAppearance,
-      ),
+      home: _training
+          ? DesktopTraining(
+              onExit: () async {
+                setState(() => _training = false);
+                try {
+                  await widget.preferences?.setBool(
+                    'desktop_training_seen',
+                    true,
+                  );
+                } catch (_) {
+                  // A read-only profile may see the introduction again.
+                }
+              },
+            )
+          : DesktopShell(
+              database: widget.database ?? DatabaseHelper.instance,
+              mode: _mode,
+              palette: _palette,
+              appearanceBusy: _saving,
+              appearanceError: _saveError,
+              onAppearanceChanged: _changeAppearance,
+            ),
     );
   }
 }
@@ -120,15 +144,6 @@ class DesktopShell extends StatefulWidget {
 }
 
 class _DesktopShellState extends State<DesktopShell> {
-  static const destinations = [
-    ('Новый заказ', Icons.add_circle_outline),
-    ('История', Icons.history),
-    ('Машины', Icons.directions_car_outlined),
-    ('Клиенты', Icons.people_outline),
-    ('Календарь', Icons.calendar_today_outlined),
-    ('Настройки', Icons.settings_outlined),
-  ];
-
   int _section = 0;
   int _draft = 0;
   int? _savedRepair;
@@ -180,6 +195,46 @@ class _DesktopShellState extends State<DesktopShell> {
         onAppearanceChanged: widget.onAppearanceChanged,
       ),
     };
+    return DesktopFrame(
+      section: _section,
+      body: body,
+      onSelect: (index) {
+        if (_section == index) return;
+        if (index == 0) {
+          _newOrder();
+        } else {
+          setState(() {
+            _section = index;
+            _savedRepair = null;
+          });
+        }
+      },
+    );
+  }
+}
+
+class DesktopFrame extends StatelessWidget {
+  const DesktopFrame({
+    super.key,
+    required this.section,
+    required this.body,
+    required this.onSelect,
+  });
+  static const destinations = [
+    ('Новый заказ', Icons.add_circle_outline),
+    ('История', Icons.history),
+    ('Машины', Icons.directions_car_outlined),
+    ('Клиенты', Icons.people_outline),
+    ('Календарь', Icons.calendar_today_outlined),
+    ('Настройки', Icons.settings_outlined),
+  ];
+
+  final int section;
+  final Widget body;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
       body: SafeArea(
         child: Row(
@@ -187,8 +242,8 @@ class _DesktopShellState extends State<DesktopShell> {
             LayoutBuilder(
               builder: (context, constraints) =>
                   MediaQuery.sizeOf(context).width < 720
-                  ? _navigation(compact: true)
-                  : _navigation(compact: false),
+                  ? _navigation(context, compact: true)
+                  : _navigation(context, compact: false),
             ),
             const VerticalDivider(width: 1),
             Expanded(
@@ -198,7 +253,7 @@ class _DesktopShellState extends State<DesktopShell> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Text(
-                      destinations[_section].$1,
+                      destinations[section].$1,
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(fontWeight: FontWeight.w700),
                     ),
@@ -214,7 +269,7 @@ class _DesktopShellState extends State<DesktopShell> {
     );
   }
 
-  Widget _navigation({required bool compact}) {
+  Widget _navigation(BuildContext context, {required bool compact}) {
     final colors = Theme.of(context).colorScheme;
     return Material(
       color: colors.surfaceContainer,
@@ -241,7 +296,7 @@ class _DesktopShellState extends State<DesktopShell> {
                   message: compact ? destination.$1 : '',
                   child: ListTile(
                     dense: true,
-                    selected: _section == index,
+                    selected: section == index,
                     selectedTileColor: colors.secondaryContainer,
                     selectedColor: colors.onSecondaryContainer,
                     shape: RoundedRectangleBorder(
@@ -253,17 +308,7 @@ class _DesktopShellState extends State<DesktopShell> {
                       semanticLabel: compact ? destination.$1 : null,
                     ),
                     title: compact ? null : Text(destination.$1),
-                    onTap: () {
-                      if (_section == index) return;
-                      if (index == 0) {
-                        _newOrder();
-                      } else {
-                        setState(() {
-                          _section = index;
-                          _savedRepair = null;
-                        });
-                      }
-                    },
+                    onTap: () => onSelect(index),
                   ),
                 ),
               ),

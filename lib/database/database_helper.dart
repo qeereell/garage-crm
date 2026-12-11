@@ -22,6 +22,7 @@ import '../utils/plate_number_parser.dart';
 /// на Android/iOS — обычный `sqflite` через тот же API.
 class DatabaseHelper {
   DatabaseHelper._();
+  DatabaseHelper.training() : _overridePath = inMemoryDatabasePath;
   static final DatabaseHelper instance = DatabaseHelper._();
 
   static const _dbName = 'garage_crm.db';
@@ -78,6 +79,7 @@ class DatabaseHelper {
   Future<Database> _openAt(String path, {bool automaticBackup = true}) {
     return openDatabase(
       path,
+      singleInstance: path != inMemoryDatabasePath,
       version: _dbVersion,
       onConfigure: (db) async {
         final version = await db.getVersion();

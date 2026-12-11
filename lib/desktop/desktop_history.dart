@@ -17,6 +17,8 @@ class DesktopHistory extends StatefulWidget {
     this.carId,
     this.day,
     this.onEdit,
+    this.selectedRowKey,
+    this.onLoaded,
   });
 
   final DatabaseHelper database;
@@ -24,6 +26,8 @@ class DesktopHistory extends StatefulWidget {
   final int? carId;
   final DateTime? day;
   final VoidCallback? onEdit;
+  final Key? selectedRowKey;
+  final VoidCallback? onLoaded;
 
   @override
   State<DesktopHistory> createState() => _DesktopHistoryState();
@@ -103,6 +107,7 @@ class _DesktopHistoryState extends State<DesktopHistory> {
         _hasMore = rows.length > size;
         _loading = false;
       });
+      widget.onLoaded?.call();
     } catch (_) {
       if (!mounted || revision != _revision) return;
       setState(() {
@@ -147,7 +152,9 @@ class _DesktopHistoryState extends State<DesktopHistory> {
           ? theme.colorScheme.surfaceContainerHighest
           : theme.colorScheme.surface,
       child: ListTile(
-        key: ValueKey(row.id),
+        key: selected && widget.selectedRowKey != null
+            ? widget.selectedRowKey
+            : ValueKey(row.id),
         title: Text('${row.plateNumber} · ${row.carTitle}'),
         subtitle: Text(
           '${formatDate(row.date)} · ${row.worksSummary}',

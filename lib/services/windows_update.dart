@@ -12,7 +12,7 @@ import 'package:pub_semver/pub_semver.dart';
 
 const garageVersion = String.fromEnvironment(
   'GARAGE_VERSION',
-  defaultValue: '1.4.11',
+  defaultValue: '1.4.14',
 );
 const _repo = String.fromEnvironment(
   'GARAGE_RELEASE_REPO',
@@ -22,11 +22,18 @@ const _bundleLimit = 200 * 1024 * 1024;
 const _manifestLimit = 1024 * 1024;
 
 class UpdateAsset {
-  const UpdateAsset(this.version, this.url, this.size, this.sha256);
+  const UpdateAsset(
+    this.version,
+    this.url,
+    this.size,
+    this.sha256, [
+    this.notes = '',
+  ]);
   final Version version;
   final Uri url;
   final int size;
   final String sha256;
+  final String notes;
 }
 
 class DownloadCancellation {
@@ -115,7 +122,14 @@ class WindowsUpdate {
             Uri.https('github.com', '/$_repo/releases/download/$tag/$name')) {
       throw const FormatException('Неполные данные проверки пакета');
     }
-    return UpdateAsset(version, url, size, digest.substring(7));
+    final body = release['body'];
+    return UpdateAsset(
+      version,
+      url,
+      size,
+      digest.substring(7),
+      body is String ? body.trim() : '',
+    );
   }
 
   Future<Directory> download(
@@ -308,10 +322,11 @@ class WindowsUpdate {
   Future<void> startInstaller(Directory stage) async {
     final installed = File(Platform.resolvedExecutable).parent;
     final source = Directory(p.join(stage.path, 'bundle'));
-    final script = File(p.join(stage.path, 'install.ps1'));
-    final plan = File(p.join(stage.path, 'install.json'));
-    final ready = File(p.join(stage.path, 'installer.ready'));
-    if (await ready.exists()) await ready.delete();
+    final attemptDir = await stage.createTemp('installer-');
+    final script = File(p.join(attemptDir.path, 'install.ps1'));
+    final plan = File(p.join(attemptDir.path, 'install.json'));
+    final ready = File(p.join(attemptDir.path, 'installer.ready'));
+
     await script.writeAsString(
       await rootBundle.loadString('assets/install_update.ps1'),
     );
@@ -326,7 +341,7 @@ class WindowsUpdate {
     );
     final system = Platform.environment['SystemRoot'];
     if (system == null) throw StateError('Не найден системный каталог Windows');
-    await Process.start(
+    final worker = await Process.start(
       p.join(system, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
       [
         '-NoProfile',
@@ -340,15 +355,37 @@ class WindowsUpdate {
         '-PlanPath',
         plan.path,
       ],
-      mode: ProcessStartMode.detached,
+
       workingDirectory: stage.path,
     );
-    for (var attempt = 0; attempt < 50; attempt++) {
+    unawaited(worker.stdout.drain<void>());
+    final errors = worker.stderr
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .join();
+    int? exitCode;
+    unawaited(
+      worker.exitCode.then((code) {
+        exitCode = code;
+      }),
+    );
+    final timer = Stopwatch()..start();
+    while (timer.elapsed < const Duration(minutes: 2)) {
       if (await ready.exists()) return;
+      if (exitCode != null) {
+        final reason = (await errors).trim();
+        if (reason.contains('GARAGE_DISK_FULL')) {
+          throw StateError(
+            'Недостаточно места на диске с программой. Освободите место и повторите установку.',
+          );
+        }
+        throw StateError('Установщик завершился с кодом $exitCode. $reason');
+      }
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
+    worker.kill();
+    await worker.exitCode;
     throw StateError(
-      'Средство установки не запустилось. Проверьте права на папку приложения.',
+      'Подготовка файлов заняла больше двух минут. Повторите установку.',
     );
   }
 }

@@ -1,5 +1,6 @@
 param([Parameter(Mandatory)][string]$PlanPath)
 $ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $plan = Get-Content -Raw -Encoding UTF8 -LiteralPath $PlanPath | ConvertFrom-Json
 $installed = [IO.Path]::GetFullPath([string]$plan.installed)
 $source = [IO.Path]::GetFullPath([string]$plan.source)
@@ -32,6 +33,10 @@ function Move-UpdateEntry([string]$from, [string]$to, [string]$entry) {
     [IO.File]::Move($old, $next)
   }
 }
+$size = (Get-ChildItem -LiteralPath $source -Recurse -File | Measure-Object Length -Sum).Sum
+$drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($installed))
+if ($drive.AvailableFreeSpace -lt ($size + 1MB)) { throw 'GARAGE_DISK_FULL' }
+
 $job = Get-ChildPath $installed ('.garage-update-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($job) | Out-Null
 $incoming = [IO.Directory]::CreateDirectory((Get-ChildPath $job 'incoming')).FullName

@@ -79,6 +79,7 @@ void main() {
       };
       final release = {
         'tag_name': 'v9.0.0',
+        'body': '  Добавлена история заказов  ',
         'assets': [asset],
       };
       expect(
@@ -86,6 +87,10 @@ void main() {
         digest,
       );
       expect(WindowsUpdate.parseRelease(release, Version(9, 0, 0)), isNull);
+      expect(
+        WindowsUpdate.parseRelease(release, Version(8, 0, 0))?.notes,
+        'Добавлена история заказов',
+      );
       asset['browser_download_url'] = 'https://example.com/same.zip';
       expect(
         () => WindowsUpdate.parseRelease(release, Version(8, 0, 0)),

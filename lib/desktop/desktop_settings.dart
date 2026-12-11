@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import '../database/database_helper.dart';
 import '../services/windows_update.dart';
 import 'desktop_app.dart';
+import 'desktop_training.dart';
 import 'desktop_appearance.dart';
 
 class DesktopSettings extends StatefulWidget {
@@ -45,6 +46,7 @@ class _DesktopSettingsState extends State<DesktopSettings> {
   Directory? _ready;
   double? _progress;
   String? _updateMessage;
+  UpdateAsset? _offered;
   String? _backupMessage;
 
   @override
@@ -137,6 +139,7 @@ class _DesktopSettingsState extends State<DesktopSettings> {
     if (_updateBusy || _backupBusy) return;
     setState(() {
       _updateBusy = true;
+      _offered = null;
       _updateMessage = 'Проверяем GitHub Releases…';
     });
     try {
@@ -148,6 +151,7 @@ class _DesktopSettingsState extends State<DesktopSettings> {
       }
       final cancel = DownloadCancellation();
       setState(() {
+        _offered = asset;
         _cancel = cancel;
         _progress = 0;
         _updateMessage = 'Загрузка версии ${asset.version}';
@@ -225,6 +229,22 @@ class _DesktopSettingsState extends State<DesktopSettings> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.school_outlined),
+            label: const Text('Пройти обучение'),
+            onPressed: _updateBusy || _backupBusy
+                ? null
+                : () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) =>
+                          DesktopTraining(onExit: () => Navigator.pop(context)),
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(height: 16),
         _appearancePanel(),
         const SizedBox(height: 16),
         DesktopPanel(
@@ -237,6 +257,18 @@ class _DesktopSettingsState extends State<DesktopSettings> {
               ),
               const SizedBox(height: 8),
               const Text('Установлена версия $garageVersion'),
+              if (_offered case final asset?) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Что нового в версии ${asset.version}',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                SelectableText(
+                  asset.notes.isEmpty
+                      ? 'Автор выпуска не добавил описание изменений.'
+                      : asset.notes,
+                ),
+              ],
               if (_progress != null) ...[
                 const SizedBox(height: 12),
                 LinearProgressIndicator(value: _progress),

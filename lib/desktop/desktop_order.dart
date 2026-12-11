@@ -20,12 +20,16 @@ class DesktopOrder extends StatefulWidget {
     super.key,
     required this.database,
     required this.onSaved,
+    this.onTrainingSelection,
+    this.trainingTargets,
     this.initialCar,
     this.initialClient,
   });
 
   final DatabaseHelper database;
   final ValueChanged<int> onSaved;
+  final Map<String, GlobalKey>? trainingTargets;
+  final ValueChanged<Car?>? onTrainingSelection;
   final Car? initialCar;
   final Client? initialClient;
 
@@ -110,6 +114,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
   }
 
   void _searchChanged(String value) {
+    widget.onTrainingSelection?.call(null);
     _timer?.cancel();
     final revision = ++_revision;
     setState(() {
@@ -190,6 +195,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
         _lastVisit = last;
         _loadingVisit = false;
       });
+      widget.onTrainingSelection?.call(car);
     } catch (_) {
       if (!mounted || revision != _revision) return;
       setState(() {
@@ -333,7 +339,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
       );
       if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
-      if (_creatingCar) {
+      if (_creatingCar && widget.onTrainingSelection == null) {
         unawaited(_rememberModel(car, messenger));
       }
       widget.onSaved(id);
@@ -402,7 +408,9 @@ class _DesktopOrderState extends State<DesktopOrder> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         TextField(
-          key: const Key('desktop-order-search'),
+          key:
+              widget.trainingTargets?['search'] ??
+              const Key('desktop-order-search'),
           autofocus: widget.initialCar == null,
           controller: _search,
           enabled: !_saving,
@@ -486,6 +494,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
         children: [
           Text(
             car?.title ?? 'Новая машина',
+            key: widget.trainingTargets?['car'],
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 12),
@@ -572,10 +581,15 @@ class _DesktopOrderState extends State<DesktopOrder> {
                     : null;
               },
             ),
-            OrderDateField(controller: _date, enabled: !_saving),
+            OrderDateField(
+              key: widget.trainingTargets?['date'],
+              controller: _date,
+              enabled: !_saving,
+            ),
           ),
           const SizedBox(height: 12),
           Autocomplete<String>(
+            key: widget.trainingTargets?['works'],
             textEditingController: _works,
             focusNode: _workFocus,
             optionsBuilder: (value) => widget.database.suggestWorks(value.text),
@@ -602,6 +616,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
           ),
           const SizedBox(height: 16),
           PartsEditor(
+            key: widget.trainingTargets?['parts'],
             parts: _parts,
             enabled: !_saving,
             onAdd: () => setState(() => _parts.add(PartDraft())),
@@ -623,6 +638,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
           Align(
             alignment: Alignment.centerRight,
             child: FilledButton(
+              key: widget.trainingTargets?['save'],
               onPressed: _saving || _loadingVisit ? null : _save,
               child: Text(_saving ? 'Сохраняем…' : 'Сохранить заказ'),
             ),
@@ -639,6 +655,7 @@ class _DesktopOrderState extends State<DesktopOrder> {
     int lines = 1,
     bool readOnly = false,
   }) => TextFormField(
+    key: widget.trainingTargets?[label],
     controller: controller,
     enabled: !_saving,
     readOnly: readOnly,

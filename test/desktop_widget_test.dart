@@ -43,6 +43,71 @@ Future<void> enter(WidgetTester tester, String label, String value) async {
 void main() {
   setUpAll(DatabaseHelper.initialize);
 
+  testWidgets('учебный заказ проходит весь путь отдельно от рабочих данных', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final work = DatabaseHelper.training();
+    await tester.runAsync(
+      () => work.insertCar(
+        const Car(
+          clientId: null,
+          plateNumber: 'ЛИЧНАЯ',
+          brand: 'A',
+          model: 'B',
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      DesktopApp(database: work, preferences: prefs, offerTraining: true),
+    );
+    await waitFor(tester, find.text('Далее'));
+    expect(find.text('Настройки'), findsOneWidget);
+    for (var step = 1; step <= 8; step++) {
+      expect(find.textContaining('Шаг $step из 9'), findsOneWidget);
+      await tester.tap(find.text('Далее'));
+      await waitFor(tester, find.textContaining('Шаг ${step + 1} из 9'));
+      if (step == 2) {
+        await tester.tap(find.text('Назад'));
+        await waitFor(tester, find.textContaining('Шаг 2 из 9'));
+        tester.view.physicalSize = const Size(680, 560);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Далее'));
+        await waitFor(tester, find.textContaining('Шаг 3 из 9'));
+      }
+    }
+    tester.view.physicalSize = const Size(1400, 900);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Завершить'));
+    await tester.pumpAndSettle();
+    expect(prefs.getBool('desktop_training_seen'), true);
+    expect(
+      await tester.runAsync(
+        () async => (await work.getAllCars()).single.plateNumber,
+      ),
+      'ЛИЧНАЯ',
+    );
+    expect(
+      await tester.runAsync(() async => (await work.getAllRepairs()).length),
+      0,
+    );
+    await tester.tap(find.text('Настройки'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Пройти обучение'));
+    await waitFor(tester, find.text('Далее'));
+    expect(find.textContaining('Шаг 1'), findsOneWidget);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Пропустить'));
+    await tester.pumpAndSettle();
+    expect(find.text('Пройти обучение'), findsOneWidget);
+    await tester.runAsync(work.close);
+  });
+
   test('текст и границы полей читаемы во всех цветовых схемах', () {
     double contrast(Color first, Color second) {
       final values = [first.computeLuminance(), second.computeLuminance()]
