@@ -1,4 +1,4 @@
-; BundleDir is the extracted GarageCRM-Windows-x64-<version> release folder.
+﻿; BundleDir is the extracted GarageCRM-Windows-x64-<version> release folder.
 #define AppName "Гараж CRM"
 #define AppExe "garage_crm.exe"
 #define AppVersion GetVersionNumbersString(BundleDir + "\" + AppExe)

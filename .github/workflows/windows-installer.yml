@@ -67,8 +67,11 @@ jobs:
             if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Mismatch: $installed" }
           }
           $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Гараж CRM.lnk'
-          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
-          if ($shortcut.TargetPath -ne (Join-Path $target 'garage_crm.exe')) { throw 'Incorrect Start menu shortcut' }
+          if (!(Test-Path -LiteralPath $link)) { throw "Start menu shortcut missing: $link" }
+          $shell = New-Object -ComObject Shell.Application
+          $item = $shell.Namespace((Split-Path $link)).ParseName((Split-Path $link -Leaf))
+          $destination = $item.ExtendedProperty('System.Link.TargetParsingPath')
+          if ($destination -ne (Join-Path $target 'garage_crm.exe')) { throw "Incorrect Start menu shortcut target: $destination" }
           $marker = Join-Path $target 'user-file.txt'
           Set-Content -LiteralPath $marker -Value 'keep'
           $process = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
