@@ -135,18 +135,59 @@ class _DesktopSettingsState extends State<DesktopSettings> {
     }
   }
 
-  Future<void> _download() async {
+  Future<void> _checkForUpdate() async {
     if (_updateBusy || _backupBusy) return;
     setState(() {
       _updateBusy = true;
       _offered = null;
-      _updateMessage = 'Проверяем GitHub Releases…';
+      _updateMessage = 'Проверяем обновления…';
     });
     try {
       final asset = await _update.check();
       if (!mounted) return;
       if (asset == null) {
         setState(() => _updateMessage = 'Обновлений нет');
+        return;
+      }
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Доступно обновление ${asset.version}'),
+          scrollable: true,
+          content: SizedBox(
+            width: 440,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Что нового',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                SelectableText(
+                  asset.notes.isEmpty
+                      ? 'Описание выпуска отсутствует.'
+                      : asset.notes,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Загрузить'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (proceed != true) {
+        setState(() => _updateMessage = 'Доступна версия ${asset.version}');
         return;
       }
       final cancel = DownloadCancellation();
@@ -208,7 +249,7 @@ class _DesktopSettingsState extends State<DesktopSettings> {
         'GarageCRM-before-update-${DateTime.now().microsecondsSinceEpoch}.db',
       );
       await widget.database.createBackup(backup);
-      await _update.startInstaller(stage);
+      await _update.startInstaller(stage, _offered!.version);
       await widget.database.close();
       exit(0);
     } catch (error) {
@@ -286,13 +327,15 @@ class _DesktopSettingsState extends State<DesktopSettings> {
                 children: [
                   if (_ready == null)
                     FilledButton(
-                      onPressed: _updateBusy || _backupBusy ? null : _download,
-                      child: const Text('Обновить'),
+                      onPressed: _updateBusy || _backupBusy
+                          ? null
+                          : _checkForUpdate,
+                      child: const Text('Проверить обновления'),
                     )
                   else
                     FilledButton(
                       onPressed: _updateBusy || _backupBusy ? null : _apply,
-                      child: const Text('Перезагрузить приложение'),
+                      child: const Text('Установить'),
                     ),
                   if (_cancel != null)
                     TextButton(

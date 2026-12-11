@@ -12,7 +12,7 @@ import 'package:pub_semver/pub_semver.dart';
 
 const garageVersion = String.fromEnvironment(
   'GARAGE_VERSION',
-  defaultValue: '1.4.14',
+  defaultValue: '1.4.16',
 );
 const _repo = String.fromEnvironment(
   'GARAGE_RELEASE_REPO',
@@ -77,13 +77,13 @@ class WindowsUpdate {
         );
       }
       if (response.statusCode != HttpStatus.ok) {
-        throw StateError('GitHub ответил кодом ${response.statusCode}');
+        throw StateError('Сервис обновлений ответил кодом ${response.statusCode}');
       }
       final bytes = <int>[];
       await for (final chunk in response.timeout(const Duration(seconds: 15))) {
         bytes.addAll(chunk);
         if (bytes.length > _manifestLimit) {
-          throw const FormatException('Ответ GitHub слишком большой');
+          throw const FormatException('Описание обновления слишком большое');
         }
       }
       return parseRelease(
@@ -174,7 +174,7 @@ class WindowsUpdate {
       final digest = await sha256.bind(package.openRead()).first;
       if (received != update.size || digest.toString() != update.sha256) {
         throw StateError(
-          'Размер или SHA-256 пакета отличается от GitHub Releases',
+          'Проверка целостности не пройдена. Загрузите обновление ещё раз.',
         );
       }
       final packagePath = package.path;
@@ -211,7 +211,7 @@ class WindowsUpdate {
             'release-assets.githubusercontent.com',
             'objects.githubusercontent.com',
           }.contains(next.host)) {
-        throw StateError('GitHub вернул неожиданный адрес загрузки');
+        throw StateError('Не удалось проверить источник загрузки.');
       }
       await response.drain<void>().timeout(const Duration(seconds: 10));
       target = next;
@@ -319,7 +319,7 @@ class WindowsUpdate {
     }
   }
 
-  Future<void> startInstaller(Directory stage) async {
+  Future<void> startInstaller(Directory stage, Version version) async {
     final installed = File(Platform.resolvedExecutable).parent;
     final source = Directory(p.join(stage.path, 'bundle'));
     final attemptDir = await stage.createTemp('installer-');
@@ -333,6 +333,7 @@ class WindowsUpdate {
     await plan.writeAsString(
       jsonEncode({
         'currentProcess': pid,
+        'version': version.toString(),
         'installed': installed.path,
         'source': source.path,
         'ready': ready.path,

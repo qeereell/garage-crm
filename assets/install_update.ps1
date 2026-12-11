@@ -33,6 +33,19 @@ function Move-UpdateEntry([string]$from, [string]$to, [string]$entry) {
     [IO.File]::Move($old, $next)
   }
 }
+$packageExe = Get-Item -LiteralPath (Get-ChildPath $source 'garage_crm.exe')
+if ($packageExe.VersionInfo.ProductVersion.Split('+')[0] -ne $plan.version) {
+  throw 'Package executable version does not match the release'
+}
+function Get-PayloadHash([string]$root) {
+  $hash = [Security.Cryptography.SHA256]::Create()
+  try {
+    $stream = [IO.File]::OpenRead((Join-Path $root 'data/app.so'))
+    try { return [BitConverter]::ToString($hash.ComputeHash($stream)) }
+    finally { $stream.Dispose() }
+  } finally { $hash.Dispose() }
+}
+$expectedPayload = Get-PayloadHash $source
 $size = (Get-ChildItem -LiteralPath $source -Recurse -File | Measure-Object Length -Sum).Sum
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($installed))
 if ($drive.AvailableFreeSpace -lt ($size + 1MB)) { throw 'GARAGE_DISK_FULL' }
@@ -63,7 +76,13 @@ try {
     Move-UpdateEntry $incoming $installed $entry
     $activated.Add($entry)
   }
-  Start-Process -FilePath (Get-ChildPath $installed 'garage_crm.exe') -WorkingDirectory $installed
+  if ((Get-PayloadHash $installed) -ne $expectedPayload) {
+    throw 'Installed application checksum differs from the release'
+  }
+  $newProcess = Start-Process -PassThru -FilePath (Get-ChildPath $installed 'garage_crm.exe') -WorkingDirectory $installed
+  if ($newProcess.WaitForExit(2000) -and $newProcess.ExitCode -ne 0) {
+    throw "Updated application exited with code $($newProcess.ExitCode)"
+  }
 } catch {
   foreach ($entry in $activated) { Move-UpdateEntry $installed $failed $entry }
   foreach ($entry in $backedUp) { Move-UpdateEntry $previous $installed $entry }
