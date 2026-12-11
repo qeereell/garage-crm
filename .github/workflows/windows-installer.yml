@@ -1,0 +1,79 @@
+name: Windows installer
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths: ['tools/windows-installer.iss', '.github/workflows/windows-installer.yml']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (empty for latest)'
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  installer:
+    runs-on: windows-2022
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate the Windows release
+        id: release
+        shell: pwsh
+        run: |
+          $argsList = @('release', 'view')
+          if ($env:RELEASE_TAG) { $argsList += $env:RELEASE_TAG }
+          $release = gh @argsList --json tagName,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $release.tagName -notmatch '^v(\d+\.\d+\.\d+)$') { throw 'Expected a versioned release' }
+          $version = $Matches[1]
+          $setup = "GarageCRM-Setup-x64-$version.exe"
+          if ($setup -in $release.assets.name) { return }
+          $zip = "GarageCRM-Windows-x64-$version.zip"
+          $asset = $release.assets | Where-Object name -eq $zip
+          if ($asset.digest -notmatch '^sha256:([a-fA-F0-9]{64})$') { throw "Missing $zip or its digest" }
+          $digest = $Matches[1]
+          gh release download $release.tagName --pattern $zip --dir $env:RUNNER_TEMP
+          $path = Join-Path $env:RUNNER_TEMP $zip
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $path).Hash -ne $digest) { throw 'Release download failed verification' }
+          Expand-Archive -LiteralPath $path -DestinationPath $env:RUNNER_TEMP
+          "BUNDLE=$(Join-Path $env:RUNNER_TEMP ([IO.Path]::GetFileNameWithoutExtension($zip)))" >> $env:GITHUB_ENV
+          "SETUP_NAME=$setup" >> $env:GITHUB_ENV
+          "TAG=$($release.tagName)" >> $env:GITHUB_ENV
+          "build=true" >> $env:GITHUB_OUTPUT
+      - name: Build installer
+        if: steps.release.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc "/DBundleDir=$env:BUNDLE" "/O$env:RUNNER_TEMP" tools/windows-installer.iss
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path (Join-Path $env:RUNNER_TEMP $env:SETUP_NAME))) { throw 'Installer build or version check failed' }
+      - name: Test installation and removal
+        if: steps.release.outputs.build == 'true'
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP 'Тест CRM'
+          $setup = Join-Path $env:RUNNER_TEMP $env:SETUP_NAME
+          $options = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=`"$target`"")
+          $process = Start-Process $setup -ArgumentList $options -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+          foreach ($file in Get-ChildItem -LiteralPath $env:BUNDLE -Recurse -File) {
+            $installed = Join-Path $target ([IO.Path]::GetRelativePath($env:BUNDLE, $file.FullName))
+            if ((Get-FileHash -LiteralPath $installed).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) { throw "Mismatch: $installed" }
+          }
+          $link = Join-Path ([Environment]::GetFolderPath('Programs')) 'Гараж CRM.lnk'
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          if ($shortcut.TargetPath -ne (Join-Path $target 'garage_crm.exe')) { throw 'Incorrect Start menu shortcut' }
+          $marker = Join-Path $target 'user-file.txt'
+          Set-Content -LiteralPath $marker -Value 'keep'
+          $process = Start-Process (Join-Path $target 'unins000.exe') -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($process.ExitCode -ne 0 -or (Test-Path $link) -or (Test-Path (Join-Path $target 'garage_crm.exe')) -or !(Test-Path $marker)) { throw 'Uninstall check failed' }
+      - name: Attach installer
+        if: steps.release.outputs.build == 'true'
+        shell: pwsh
+        run: gh release upload $env:TAG (Join-Path $env:RUNNER_TEMP $env:SETUP_NAME)
