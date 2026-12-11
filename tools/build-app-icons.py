@@ -1,4 +1,4 @@
-"""Rebuild the platform icon resources from the approved garage mark."""
+"""Rebuild the platform icon resources from the approved vehicle lift mark."""
 
 import json
 import re
@@ -8,16 +8,19 @@ from PIL import Image, ImageDraw
 
 
 ROOT = Path(__file__).resolve().parents[1]
-GRAPHITE = "#343E4A"
+COBALT = "#244DAE"
 WINDOWS_SIZES = (16, 20, 24, 30, 32, 36, 40, 48, 60, 64, 72, 80, 96, 128, 256)
 RESAMPLE = Image.Resampling.LANCZOS
-GARAGE_LINES = (
-    ((7, 43), (7, 20), (27, 8), (47, 20), (47, 43), (7, 43)),
-    ((14, 43), (14, 25), (40, 25), (40, 43)),
-    ((14, 31), (40, 31)),
-    ((14, 37), (40, 37)),
-    ((24, 20), (30, 20)),
+LIFT_LINES = (
+    ((7, 12), (7, 44)),
+    ((47, 12), (47, 44)),
+    ((7, 39), (47, 39)),
+    ((15, 30), (39, 30), (39, 21), (34, 13), (20, 13), (15, 21), (15, 30)),
+    ((15, 21), (39, 21)),
+    ((19, 30), (19, 34)),
+    ((35, 30), (35, 34)),
 )
+HEADLIGHTS = (((21, 25), (22, 25)), ((31, 25), (32, 25)))
 
 
 def icon(size, *, background="tile", mark_scale=None):
@@ -29,19 +32,18 @@ def icon(size, *, background="tile", mark_scale=None):
         draw.rounded_rectangle(
             (inset, inset, canvas - inset - 1, canvas - inset - 1),
             radius=round(canvas * 0.224),
-            fill=GRAPHITE,
+            fill=COBALT,
         )
     elif background == "full":
-        draw.rectangle((0, 0, canvas - 1, canvas - 1), fill=GRAPHITE)
+        draw.rectangle((0, 0, canvas - 1, canvas - 1), fill=COBALT)
 
     scale = mark_scale or (0.77 if size <= 32 else 0.70)
     unit = canvas * scale / 54
     margin = (canvas - unit * 54) / 2
     width = max(1, round(unit * (4 if size <= 20 else 3.35 if size <= 32 else 2.8)))
     radius = width / 2
-    for line in GARAGE_LINES:
-        if size <= 20 and line == GARAGE_LINES[-1]:
-            continue
+    lines = LIFT_LINES + HEADLIGHTS if size >= 24 else LIFT_LINES
+    for line in lines:
         points = [(round(margin + x * unit), round(margin + y * unit)) for x, y in line]
         draw.line(points, fill="white", width=width, joint="curve")
         for x, y in (points[0], points[-1]):

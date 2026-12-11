@@ -15,6 +15,7 @@
 | R-11. Адаптация значка Windows | [1.4.6+1](../../output/builds/GarageCRM-Windows-x64-1.4.6.zip) | 7 | 21 | 206E3AD4E0D25C590E194FD822B95D33518AA9F3435701FA0C96DBC206EA25BC |
 | R-12. Графитовый «Гараж» | [1.4.7+1](../../output/builds/GarageCRM-Windows-x64-1.4.7.zip) | 7 | 21 | 0BCDCF139B5D6B8E345046DCCCC326757C34ABF4286512EF49FF7344AFA89E47 |
 | R-13. Темы и цветовые схемы | [1.4.8+1](../../output/builds/GarageCRM-Windows-x64-1.4.8.zip) | 7 | 21 | E4153AE1BCD11B27CAC86034FED47B69E270C217425BFAEC99EDE9362C41FC61 |
+| R-14. Синий «Подъёмник» | [1.4.9+1](../../output/builds/GarageCRM-Windows-x64-1.4.9.zip) | 7 | 21 | 01FC7F3388D082F656C6C70BFE062FDD0AFE8651D5DE0926382631B2A914DD58 |
 
 Сборки Flutter Release сделаны в коротких латинских директориях. EXE AMD64, комплект DLL и data сверен побайтно с записью каждого рабочего ZIP. Контрольный архив остался с исходным SHA-256.
 

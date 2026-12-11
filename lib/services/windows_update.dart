@@ -12,9 +12,12 @@ import 'package:pub_semver/pub_semver.dart';
 
 const garageVersion = String.fromEnvironment(
   'GARAGE_VERSION',
-  defaultValue: '1.4.8',
+  defaultValue: '1.4.10',
 );
-const _repo = 'qeereell/garage-crm';
+const _repo = String.fromEnvironment(
+  'GARAGE_RELEASE_REPO',
+  defaultValue: 'qeereell/garage-crm',
+);
 const _bundleLimit = 200 * 1024 * 1024;
 const _manifestLimit = 1024 * 1024;
 
@@ -61,7 +64,11 @@ class WindowsUpdate {
       final response = await request.close().timeout(
         const Duration(seconds: 15),
       );
-      if (response.statusCode == HttpStatus.notFound) return null;
+      if (response.statusCode == HttpStatus.notFound) {
+        throw StateError(
+          'Канал обновлений недоступен или первый выпуск ещё не опубликован.',
+        );
+      }
       if (response.statusCode != HttpStatus.ok) {
         throw StateError('GitHub ответил кодом ${response.statusCode}');
       }
