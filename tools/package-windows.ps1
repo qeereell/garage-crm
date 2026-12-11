@@ -3,6 +3,13 @@ param(
   [Parameter(Mandatory)][ValidatePattern('^[a-zA-Z0-9._-]+$')][string]$PackageName
 )
 $ErrorActionPreference = 'Stop'
+$compiled = Join-Path $ReleaseDirectory '../../../app.so'
+if (Test-Path -LiteralPath $compiled) {
+  $runtime = Join-Path $ReleaseDirectory 'data/app.so'
+  if ((Get-FileHash -LiteralPath $compiled).Hash -ne (Get-FileHash -LiteralPath $runtime).Hash) {
+    throw 'Windows release payload differs from the compiled application'
+  }
+}
 $root = Split-Path -Parent $PSScriptRoot
 $builds = Join-Path $root 'output/builds'
 $package = Join-Path $builds $PackageName

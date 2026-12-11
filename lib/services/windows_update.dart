@@ -12,7 +12,7 @@ import 'package:pub_semver/pub_semver.dart';
 
 const garageVersion = String.fromEnvironment(
   'GARAGE_VERSION',
-  defaultValue: '1.4.10',
+  defaultValue: '1.4.11',
 );
 const _repo = String.fromEnvironment(
   'GARAGE_RELEASE_REPO',
